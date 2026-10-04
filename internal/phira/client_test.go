@@ -58,6 +58,29 @@ func TestClient_RecordCacheHit(t *testing.T) {
 	}
 }
 
+// TestClient_FetchChartParsesDifficulty 验证 /chart/:id 的数值定数 difficulty 被解析
+// （平均难度依赖该字段，仅 Level 字符串无法做数值计算）。
+func TestClient_FetchChartParsesDifficulty(t *testing.T) {
+	chartCache.Clear()
+	t.Cleanup(func() { chartCache.Clear(); _ = os.RemoveAll("cache") }) // chart 缓存落盘，清理测试产物
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"id":42,"name":"g.r.i.s","level":"IN Lv.15","difficulty":15.6,"charter":"x"}`))
+	}))
+	defer srv.Close()
+
+	c := NewClient(srv.URL)
+	ch, err := c.FetchChart(context.Background(), 42)
+	if err != nil {
+		t.Fatalf("FetchChart: %v", err)
+	}
+	if ch.Difficulty != 15.6 {
+		t.Errorf("Difficulty = %v, want 15.6", ch.Difficulty)
+	}
+	if ch.Level != "IN Lv.15" {
+		t.Errorf("Level = %q, want IN Lv.15", ch.Level)
+	}
+}
+
 func TestClient_TokenCacheErrorNotCached(t *testing.T) {
 	tokenCache.Clear()
 	var calls atomic.Int32

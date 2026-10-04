@@ -147,13 +147,18 @@ type NetutilConfig struct {
 // 服务器仅依赖 ID/Name（处理选谱、广播、回放录制）；Level/Charter/Illustration
 // 供飞书 Webhook 模板渲染（chart_difficulty/chart_charter/chart_pic）使用——
 // Illustration 为封面图 URL，投递到飞书时下载并经飞书上传图片接口换取 image_key。
-// 难度展示取 Level（如 "IN Lv.15"），而非数值 Difficulty（详见 Phira chart 信息格式文档）。
+// 难度展示取 Level（如 "IN Lv.15"），数值计算（如平均难度）取 Difficulty（详见 Phira
+// chart 信息格式文档）。
 type Chart struct {
 	ID   int
 	Name string
 
 	// Level 是谱面难度等级展示字符串（如 "IN Lv.15"）。对应 API 字段 level。
 	Level string
+	// Difficulty 是谱面数值定数（如 15.6）。对应 API 字段 difficulty，与 Level 的
+	// 展示字符串不同，是可用于求平均等数值计算的真实难度。0 表示未知（API 未返回）。
+	// 注意 API 返回值带浮点误差，展示时应四舍五入至十分位。
+	Difficulty float64
 	// Charter 是谱师署名。对应 API 字段 charter。
 	Charter string
 	// Illustration 是谱面封面图 URL（指向 phira.5wyxi.com/files/...）。

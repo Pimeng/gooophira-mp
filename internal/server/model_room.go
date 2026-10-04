@@ -51,11 +51,24 @@ type RoomLog struct {
 	Timestamp int64
 }
 
+// RecentChart 是房间「最近一次游玩谱面」的记录，用于统计房间近期难度水平
+// （见 httpapi 的 /room 列表）。同一谱面重复游玩会被重复记录。
+type RecentChart struct {
+	// ID 谱面 ID。
+	ID int
+	// Name 谱面名称。
+	Name string
+	// Difficulty 谱面数值定数；0 表示未知（不参与平均难度）。
+	Difficulty float64
+}
+
 // 房间相关常量。
 const (
 	maxRecentLogs     = 50
 	maxLogMessageLen  = 1000
 	roomLogTrailEllip = "..."
+	// maxRecentCharts 是房间保留的「最近游玩谱面」条数上限（按游玩顺序保留最新的若干条）。
+	maxRecentCharts = 5
 )
 
 // ErrOnlyHost 表示操作要求房主权限但调用者不是房主。
@@ -102,6 +115,10 @@ type Room struct {
 
 	// Chart 当前选中的谱面（nil = 未选）。
 	Chart *config.Chart
+
+	// recentCharts 是最近游玩的谱面（按游玩先后顺序，最多 maxRecentCharts 条，
+	// 允许同一谱面重复）。由 RecordRecentChart 在开赛时追加，仅由 Mu 保护。
+	recentCharts []RecentChart
 
 	// readyCancel 取消「准备倒计时」（房主下发游戏开始后 60 秒强制开赛）。
 	// nil 表示无活跃倒计时。用 atomic.Pointer 访问，无需持有 Mu。
@@ -160,6 +177,28 @@ func (r *Room) GetRecentLogs() []RoomLog {
 	r.logMu.Lock()
 	defer r.logMu.Unlock()
 	return append([]RoomLog(nil), r.recentLogs...)
+}
+
+// RecordRecentChart 记录一次谱面游玩（沿用 room.Chart 的当前值），保留最近
+// maxRecentCharts 条，允许同一谱面重复。chart 为 nil 时不做任何事。
+//
+// 调用方须持 room.Mu（与 snapshotRooms 读取 recentCharts 的锁一致）。
+func (r *Room) RecordRecentChart(chart *config.Chart) {
+	if chart == nil {
+		return
+	}
+	r.recentCharts = append(r.recentCharts, RecentChart{
+		ID: chart.ID, Name: chart.Name, Difficulty: chart.Difficulty,
+	})
+	if len(r.recentCharts) > maxRecentCharts {
+		r.recentCharts = r.recentCharts[len(r.recentCharts)-maxRecentCharts:]
+	}
+}
+
+// RecentCharts 返回最近游玩谱面记录的副本（按游玩先后顺序，最早的在前）。
+// 调用方须持 room.Mu。
+func (r *Room) RecentCharts() []RecentChart {
+	return append([]RecentChart(nil), r.recentCharts...)
 }
 
 // IsLive 报告是否直播模式。

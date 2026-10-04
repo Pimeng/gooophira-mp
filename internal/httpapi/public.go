@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"math"
 	"net/http"
 	"sort"
 	"strconv"
@@ -25,6 +26,9 @@ type roomEntry struct {
 	State   string       `json:"state"`
 	Chart   *chartInfo   `json:"chart"`
 	Players []playerInfo `json:"players"`
+	// RecentAvgDifficulty 是房间最近游玩的最多 5 个谱面的平均难度（Phira 数值定数，
+	// 保留两位小数）。房间尚无游玩记录、或所有记录定数未知时为 null。
+	RecentAvgDifficulty *float64 `json:"recent_avg_difficulty"`
 }
 
 type idName struct {
@@ -100,6 +104,7 @@ func (s *Service) snapshotRooms() roomListResponse {
 		if room.Chart != nil {
 			chart = &chartInfo{Name: room.Chart.Name, ID: strconv.Itoa(room.Chart.ID)}
 		}
+		recentCharts := room.RecentCharts()
 		room.Mu.Unlock()
 
 		hostName := strconv.Itoa(hostID)
@@ -122,15 +127,35 @@ func (s *Service) snapshotRooms() roomListResponse {
 		resp.Total += len(players)
 
 		resp.Rooms = append(resp.Rooms, roomEntry{
-			RoomID:  roomid,
-			Cycle:   cycle,
-			Lock:    locked,
-			Host:    idName{Name: hostName, ID: strconv.Itoa(hostID)},
-			State:   roomStateString(state),
-			Chart:   chart,
-			Players: players,
+			RoomID:              roomid,
+			Cycle:               cycle,
+			Lock:                locked,
+			Host:                idName{Name: hostName, ID: strconv.Itoa(hostID)},
+			State:               roomStateString(state),
+			Chart:               chart,
+			Players:             players,
+			RecentAvgDifficulty: averageDifficulty(recentCharts),
 		})
 	}
 	sort.Slice(resp.Rooms, func(i, j int) bool { return resp.Rooms[i].RoomID < resp.Rooms[j].RoomID })
 	return resp
+}
+
+// averageDifficulty 返回最近游玩谱面的平均定数（保留两位小数）。
+// 定数 ≤0 视为未知（Phira 默认值为 10.0），不参与平均；无有效样本时返回 nil。
+func averageDifficulty(charts []server.RecentChart) *float64 {
+	var sum float64
+	var n int
+	for _, c := range charts {
+		if c.Difficulty <= 0 {
+			continue
+		}
+		sum += c.Difficulty
+		n++
+	}
+	if n == 0 {
+		return nil
+	}
+	avg := math.Round(sum/float64(n)*100) / 100
+	return &avg
 }

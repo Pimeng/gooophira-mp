@@ -90,6 +90,63 @@ func TestHTTP_RoomStateStrings(t *testing.T) {
 	}
 }
 
+// TestHTTP_RoomListRecentAvgDifficulty 验证 /room 房间详情新增的最近平均难度字段：
+// 只取最近 5 次游玩、定数未知不参与平均、无有效样本时为 null，且线上字段名固定。
+func TestHTTP_RoomListRecentAvgDifficulty(t *testing.T) {
+	svc, state := newTestService(t, nil)
+	addRoom(state, "avg", 1, "alice", &config.Chart{ID: 42, Name: "g.r.i.s"})
+	addRoom(state, "none", 2, "bob", nil)
+	addRoom(state, "unknown", 3, "carol", nil)
+
+	// 6 次游玩：环形缓冲只保留最近 5 次（15.2..15.6，均值 15.4，不含最早的 15.1）。
+	// 若误把 6 条全算进来，均值会是 15.35。
+	for _, d := range []float64{15.1, 15.2, 15.3, 15.4, 15.5, 15.6} {
+		state.Rooms["avg"].RecordRecentChart(&config.Chart{ID: 1, Name: "c", Difficulty: d})
+	}
+	// 定数未知（0）视为无有效样本。
+	state.Rooms["unknown"].RecordRecentChart(&config.Chart{ID: 2, Name: "u"})
+
+	w := do(svc, http.MethodGet, "/room")
+	if w.Code != 200 {
+		t.Fatalf("status = %d", w.Code)
+	}
+	var resp roomListResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	got := map[string]*float64{}
+	for _, r := range resp.Rooms {
+		got[r.RoomID] = r.RecentAvgDifficulty
+	}
+	if got["avg"] == nil || *got["avg"] != 15.4 {
+		t.Errorf("avg room recent_avg_difficulty = %v, want 15.4", got["avg"])
+	}
+	if v := got["none"]; v != nil {
+		t.Errorf("room without plays should be null, got %v", *v)
+	}
+	if v := got["unknown"]; v != nil {
+		t.Errorf("room with only unknown difficulty should be null, got %v", *v)
+	}
+
+	// 锁定线上字段名（公共 API 契约，重命名需同步调用方）。
+	var raw struct {
+		Rooms []map[string]json.RawMessage `json:"rooms"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &raw); err != nil {
+		t.Fatalf("decode raw: %v", err)
+	}
+	for _, r := range raw.Rooms {
+		var id string
+		_ = json.Unmarshal(r["roomid"], &id)
+		if id != "avg" {
+			continue
+		}
+		if _, ok := r["recent_avg_difficulty"]; !ok {
+			t.Errorf("wire field recent_avg_difficulty missing: %s", w.Body.String())
+		}
+	}
+}
+
 func TestHTTP_ConfigEndpoints(t *testing.T) {
 	svc, _ := newTestService(t, nil)
 	for _, path := range []string{"/room-creation/config", "/replay/config"} {

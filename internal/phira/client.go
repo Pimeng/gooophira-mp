@@ -43,9 +43,9 @@ var (
 var (
 	tokenCache  = cache.NewString[server.PhiraUserInfo](cache.Options{Name: "token_cache.json", TTL: 6 * time.Hour, MaxMem: 500, Persist: false})
 	recordCache = cache.NewInt[config.RecordData](cache.Options{Name: "record_cache.json", TTL: 6 * time.Hour, MaxMem: 500, Persist: true})
-	// Name 含 v2 后缀：config.Chart 新增 Level/Charter/Illustration 字段后，
-	// 旧 chart_cache.json 反序列化会让新字段为零值，改文件名令旧缓存自动失效。
-	chartCache    = cache.NewInt[config.Chart](cache.Options{Name: "chart_cache_v2.json", TTL: 6 * time.Hour, MaxMem: 500, Persist: true})
+	// Name 含 v3 后缀：config.Chart 新增 Level/Charter/Illustration（v2）与
+	// Difficulty（v3）字段后，旧缓存反序列化会让新字段为零值，改文件名令旧缓存自动失效。
+	chartCache    = cache.NewInt[config.Chart](cache.Options{Name: "chart_cache_v3.json", TTL: 6 * time.Hour, MaxMem: 500, Persist: true})
 	userNameCache = cache.NewInt[string](cache.Options{Name: "user_name_cache.json", TTL: 6 * time.Hour, MaxMem: 500, Persist: true})
 )
 
@@ -246,11 +246,12 @@ func (c *Client) fetchChart(ctx context.Context, id int) (config.Chart, error) {
 		return config.Chart{}, fmt.Errorf("chart-fetch-failed")
 	}
 	var data struct {
-		ID           int    `json:"id"`
-		Name         string `json:"name"`
-		Level        string `json:"level"`
-		Charter      string `json:"charter"`
-		Illustration string `json:"illustration"`
+		ID           int     `json:"id"`
+		Name         string  `json:"name"`
+		Level        string  `json:"level"`
+		Difficulty   float64 `json:"difficulty"`
+		Charter      string  `json:"charter"`
+		Illustration string  `json:"illustration"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&data); err != nil {
 		return config.Chart{}, fmt.Errorf("chart-fetch-failed")
@@ -259,6 +260,7 @@ func (c *Client) fetchChart(ctx context.Context, id int) (config.Chart, error) {
 		ID:           data.ID,
 		Name:         data.Name,
 		Level:        data.Level,
+		Difficulty:   data.Difficulty,
 		Charter:      data.Charter,
 		Illustration: data.Illustration,
 	}, nil

@@ -369,6 +369,8 @@ func (r *Room) startPlaying(lc *RoomLifecycle, unreadyIDs []int) {
 		}
 	}
 	r.ResetGameTime(lc.UsersByID)
+	// 记录本局谱面到「最近游玩」缓冲，供 /room 房间详情统计平均难度。
+	r.RecordRecentChart(r.Chart)
 	r.State = StatePlaying{
 		Results:   make(map[int]config.RecordData),
 		Aborted:   make(map[int]struct{}),
