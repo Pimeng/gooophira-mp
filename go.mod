@@ -9,7 +9,7 @@ require (
 	github.com/coder/websocket v1.8.15
 	github.com/disintegration/imaging v1.6.2
 	github.com/google/uuid v1.6.0
-	github.com/klauspost/compress v1.19.0
+	github.com/klauspost/compress v1.20.2
 	github.com/larksuite/oapi-sdk-go/v3 v3.9.9
 	github.com/redis/go-redis/v9 v9.21.0
 	modernc.org/sqlite v1.53.0
